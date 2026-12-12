@@ -1,0 +1,475 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>FurkkyEdits — Ortak Çizim, Oyun & Sohbet</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://unpkg.com/mqtt/dist/mqtt.min.js"></script>
+  <style>
+    body {
+      overscroll-behavior: none;
+      user-select: none;
+      -webkit-user-select: none;
+      touch-action: none;
+    }
+    .no-scrollbar::-webkit-scrollbar {
+      display: none;
+    }
+    .no-scrollbar {
+      -ms-overflow-style: none;
+      scrollbar-width: none;
+    }
+  </style>
+</head>
+<body class="bg-slate-950 text-slate-100 h-screen w-screen overflow-hidden flex flex-col">
+
+  <!-- GİRİŞ EKRANI -->
+  <div id="lobby-modal" class="fixed inset-0 z-50 bg-slate-950 flex items-center justify-center p-4">
+    <div class="w-full max-w-md bg-slate-900 border border-slate-800 rounded-2xl p-6 shadow-2xl">
+      <h1 class="text-2xl font-bold text-white">FurkkyEdits</h1>
+      <p class="text-xs font-semibold text-indigo-400 mt-0.5">Kanalına abone ol</p>
+      <p class="text-xs text-slate-400 mt-1 mb-5">Çizim, oyun ve sohbet odasına katılmak için bilgilerini gir.</p>
+
+      <div class="space-y-4">
+        <div>
+          <label class="block text-xs font-medium text-slate-300 mb-1.5">Adın / Kullanıcı Adı</label>
+          <input
+            id="username-input"
+            type="text"
+            maxlength="24"
+            placeholder="Örn: Furkan"
+            class="w-full px-3.5 py-2.5 rounded-xl bg-slate-800 border border-slate-700 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-indigo-500"
+          />
+        </div>
+
+        <div>
+          <label class="block text-xs font-medium text-slate-300 mb-1.5">Oda Kodu</label>
+          <input
+            id="room-input"
+            type="text"
+            maxlength="20"
+            value="FURKKY-ODA"
+            class="w-full px-3.5 py-2.5 rounded-xl bg-slate-800 border border-slate-700 text-sm text-white uppercase tracking-wider focus:outline-none focus:border-indigo-500"
+          />
+        </div>
+
+        <div class="bg-slate-800 border border-slate-700 rounded-xl p-3">
+          <label class="flex items-center justify-between gap-3 cursor-pointer">
+            <span class="text-sm font-medium text-slate-100">Abone oldun mu?</span>
+            <input
+              id="subscribed-checkbox"
+              type="checkbox"
+              class="w-5 h-5 accent-indigo-600 cursor-pointer"
+            />
+          </label>
+          <p id="sub-warning" class="hidden mt-2 text-xs font-semibold text-rose-400">Yav niye?</p>
+        </div>
+
+        <p id="form-error" class="hidden text-xs font-semibold text-amber-400">Lütfen önce adını yaz.</p>
+
+        <button
+          id="join-btn"
+          type="button"
+          class="w-full py-3 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-semibold text-sm"
+        >
+          Odaya Gir
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ÜST ARAÇ ÇUBUĞU -->
+  <header class="bg-slate-900 border-b border-slate-800 px-3 py-2 flex items-center justify-between gap-2 shrink-0">
+    <div class="flex items-center gap-2 shrink-0">
+      <span class="font-bold text-sm text-white">FurkkyEdits</span>
+      <span id="room-badge" class="text-[11px] px-2 py-0.5 rounded-full bg-indigo-500/20 text-indigo-300 border border-indigo-500/30">
+        FURKKY-ODA
+      </span>
+      <span id="conn-status" class="w-2.5 h-2.5 rounded-full bg-amber-400" title="Bağlanıyor"></span>
+    </div>
+
+    <div class="flex items-center gap-2 overflow-x-auto no-scrollbar py-0.5">
+      <div class="flex items-center bg-slate-800 rounded-lg p-0.5 border border-slate-700 shrink-0">
+        <button id="tool-pen" type="button" class="px-2.5 py-1 rounded-md text-xs font-medium bg-indigo-600 text-white">Kalem</button>
+        <button id="tool-eraser" type="button" class="px-2.5 py-1 rounded-md text-xs font-medium text-slate-300">Silgi</button>
+        <button id="tool-game" type="button" class="px-2.5 py-1 rounded-md text-xs font-medium text-slate-300">Oyun</button>
+      </div>
+
+      <div id="color-palette" class="flex items-center gap-1 bg-slate-800 px-2 py-1 rounded-lg border border-slate-700 shrink-0">
+        <button type="button" data-color="#ffffff" class="color-btn w-5 h-5 rounded-full bg-white ring-2 ring-indigo-400"></button>
+        <button type="button" data-color="#ef4444" class="color-btn w-5 h-5 rounded-full bg-red-500"></button>
+        <button type="button" data-color="#f59e0b" class="color-btn w-5 h-5 rounded-full bg-amber-500"></button>
+        <button type="button" data-color="#22c55e" class="color-btn w-5 h-5 rounded-full bg-green-500"></button>
+        <button type="button" data-color="#3b82f6" class="color-btn w-5 h-5 rounded-full bg-blue-500"></button>
+        <button type="button" data-color="#a855f7" class="color-btn w-5 h-5 rounded-full bg-purple-500"></button>
+        <button type="button" data-color="#ec4899" class="color-btn w-5 h-5 rounded-full bg-pink-500"></button>
+        <input id="custom-color" type="color" value="#38bdf8" class="w-6 h-6 rounded bg-transparent border-0 cursor-pointer" />
+      </div>
+
+      <input id="brush-size" type="range" min="2" max="28" value="5" class="w-16 accent-indigo-500 shrink-0" />
+
+      <button id="clear-board" type="button" class="px-2.5 py-1.5 rounded-lg bg-rose-600/20 text-rose-300 border border-rose-500/30 text-xs font-medium shrink-0">
+        Temizle
+      </button>
+
+      <button id="toggle-chat" type="button" class="px-2.5 py-1.5 rounded-lg bg-slate-800 text-slate-200 border border-slate-700 text-xs font-medium shrink-0">
+        Sohbet
+      </button>
+    </div>
+  </header>
+
+  <!-- TUVAL + SOHBET -->
+  <main class="flex-1 flex flex-col md:flex-row overflow-hidden relative">
+    <div class="flex-1 relative bg-slate-950 overflow-hidden">
+      <div id="game-hud" class="hidden absolute top-3 left-3 z-10 bg-slate-900/90 border border-indigo-500/40 rounded-xl px-3 py-1.5 flex items-center gap-3 text-xs">
+        <span class="font-semibold text-indigo-300">Hedef Yakala</span>
+        <span>Puan: <strong id="game-score" class="text-emerald-400">0</strong></span>
+        <button id="exit-game-btn" type="button" class="px-2 py-0.5 rounded bg-slate-800 text-slate-200 border border-slate-700">
+          Çizime Dön
+        </button>
+      </div>
+      <canvas id="board" class="w-full h-full block"></canvas>
+    </div>
+
+    <aside id="chat-panel" class="w-full md:w-80 h-52 md:h-full bg-slate-900 border-t md:border-t-0 md:border-l border-slate-800 flex flex-col shrink-0">
+      <div class="px-3 py-2 border-b border-slate-800 text-xs font-semibold text-slate-300 flex items-center justify-between">
+        <span>Oda Sohbeti</span>
+        <span id="me-label" class="text-indigo-400"></span>
+      </div>
+
+      <div id="chat-messages" class="flex-1 overflow-y-auto p-3 space-y-2 text-xs"></div>
+
+      <div class="p-2 border-t border-slate-800 flex gap-2">
+        <input
+          id="chat-input"
+          type="text"
+          maxlength="240"
+          placeholder="Mesaj yaz..."
+          class="flex-1 px-3 py-2 rounded-xl bg-slate-800 border border-slate-700 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-indigo-500"
+        />
+        <button
+          id="send-chat-btn"
+          type="button"
+          class="px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold shrink-0"
+        >
+          Gönder
+        </button>
+      </div>
+    </aside>
+  </main>
+
+  <script>
+    const NAME_KEY = 'furkkyedits_name_v2';
+    const SUB_KEY = 'furkkyedits_sub_v2';
+
+    const lobbyModal = document.getElementById('lobby-modal');
+    const nameInput = document.getElementById('username-input');
+    const roomInput = document.getElementById('room-input');
+    const subBox = document.getElementById('subscribed-checkbox');
+    const subWarning = document.getElementById('sub-warning');
+    const formError = document.getElementById('form-error');
+    const joinBtn = document.getElementById('join-btn');
+
+    try {
+      const oldName = localStorage.getItem(NAME_KEY);
+      if (oldName) nameInput.value = oldName;
+      if (localStorage.getItem(SUB_KEY) === 'true') subBox.checked = true;
+    } catch (_) {}
+
+    nameInput.addEventListener('input', () => {
+      formError.classList.add('hidden');
+      try { localStorage.setItem(NAME_KEY, nameInput.value); } catch (_) {}
+    });
+
+    subBox.addEventListener('change', () => {
+      if (subBox.checked) subWarning.classList.add('hidden');
+      try { localStorage.setItem(SUB_KEY, String(subBox.checked)); } catch (_) {}
+    });
+
+    let username = 'Oyuncu';
+    let roomCode = 'FURKKY-ODA';
+    let mqttClient = null;
+    let topicPrefix = '';
+
+    const canvas = document.getElementById('board');
+    const ctx = canvas.getContext('2d');
+    const gameHud = document.getElementById('game-hud');
+    const gameScoreEl = document.getElementById('game-score');
+
+    let drawing = false;
+    let currentTool = 'pen';
+    let currentColor = '#ffffff';
+    let brushSize = 5;
+    let lastPos = null;
+    let gameScore = 0;
+    let target = { x: 0.5, y: 0.5, r: 22, color: '#38bdf8' };
+
+    function renderGameFrame() {
+      if (currentTool !== 'game') return;
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      const tx = target.x * canvas.width;
+      const ty = target.y * canvas.height;
+      ctx.beginPath();
+      ctx.arc(tx, ty, target.r, 0, Math.PI * 2);
+      ctx.fillStyle = target.color;
+      ctx.fill();
+      ctx.beginPath();
+      ctx.arc(tx, ty, 6, 0, Math.PI * 2);
+      ctx.fillStyle = '#ffffff';
+      ctx.fill();
+    }
+
+    function spawnTarget() {
+      const colors = ['#ef4444', '#f59e0b', '#22c55e', '#38bdf8', '#a855f7', '#ec4899'];
+      target = {
+        x: 0.14 + Math.random() * 0.72,
+        y: 0.18 + Math.random() * 0.64,
+        r: 22,
+        color: colors[Math.floor(Math.random() * colors.length)]
+      };
+      renderGameFrame();
+    }
+
+    function resizeCanvas() {
+      const parent = canvas.parentElement;
+      if (!parent) return;
+      const temp = document.createElement('canvas');
+      temp.width = canvas.width;
+      temp.height = canvas.height;
+      if (canvas.width > 0 && canvas.height > 0 && currentTool !== 'game') {
+        temp.getContext('2d').drawImage(canvas, 0, 0);
+      }
+      canvas.width = Math.max(1, parent.clientWidth);
+      canvas.height = Math.max(1, parent.clientHeight);
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      if (currentTool === 'game') {
+        renderGameFrame();
+      } else if (temp.width > 0 && temp.height > 0) {
+        ctx.drawImage(temp, 0, 0);
+      }
+    }
+
+    window.addEventListener('resize', resizeCanvas);
+
+    function getPos(e) {
+      const rect = canvas.getBoundingClientRect();
+      const touch = e.touches && e.touches[0];
+      const cx = touch ? touch.clientX : e.clientX;
+      const cy = touch ? touch.clientY : e.clientY;
+      return {
+        x: (cx - rect.left) / Math.max(1, rect.width),
+        y: (cy - rect.top) / Math.max(1, rect.height)
+      };
+    }
+
+    function publish(channel, payload) {
+      try {
+        if (mqttClient && mqttClient.connected && topicPrefix) {
+          mqttClient.publish(`${topicPrefix}/${channel}`, JSON.stringify(payload));
+        }
+      } catch (_) {}
+    }
+
+    function drawSegment(p1, p2, color, size, tool, emit = true) {
+      if (tool === 'game') return;
+      const w = canvas.width;
+      const h = canvas.height;
+      ctx.save();
+      if (tool === 'eraser') {
+        ctx.globalCompositeOperation = 'destination-out';
+        ctx.strokeStyle = 'rgba(0,0,0,1)';
+        ctx.lineWidth = size * 2.2;
+      } else {
+        ctx.globalCompositeOperation = 'source-over';
+        ctx.strokeStyle = color;
+        ctx.lineWidth = size;
+      }
+      ctx.beginPath();
+      ctx.moveTo(p1.x * w, p1.y * h);
+      ctx.lineTo(p2.x * w, p2.y * h);
+      ctx.stroke();
+      ctx.restore();
+      if (emit) publish('draw', { p1, p2, color, size, tool });
+    }
+
+    function startDraw(e) {
+      if (e.cancelable) e.preventDefault();
+      const pos = getPos(e);
+      if (currentTool === 'game') {
+        const dist = Math.hypot(pos.x * canvas.width - target.x * canvas.width, pos.y * canvas.height - target.y * canvas.height);
+        if (dist <= target.r + 14) {
+          gameScore += 10;
+          gameScoreEl.textContent = String(gameScore);
+          addChat('Sistem', '#34d399', `${username} hedefi yakaladı! (+10 puan)`, true);
+          spawnTarget();
+        }
+        return;
+      }
+      drawing = true;
+      lastPos = pos;
+      drawSegment(lastPos, lastPos, currentColor, brushSize, currentTool, true);
+    }
+
+    function moveDraw(e) {
+      if (!drawing || currentTool === 'game') return;
+      if (e.cancelable) e.preventDefault();
+      const pos = getPos(e);
+      drawSegment(lastPos, pos, currentColor, brushSize, currentTool, true);
+      lastPos = pos;
+    }
+
+    function endDraw() {
+      drawing = false;
+      lastPos = null;
+    }
+
+    canvas.addEventListener('mousedown', startDraw);
+    canvas.addEventListener('mousemove', moveDraw);
+    window.addEventListener('mouseup', endDraw);
+    canvas.addEventListener('touchstart', startDraw, { passive: false });
+    canvas.addEventListener('touchmove', moveDraw, { passive: false });
+    window.addEventListener('touchend', endDraw);
+
+    const penBtn = document.getElementById('tool-pen');
+    const eraserBtn = document.getElementById('tool-eraser');
+    const gameBtn = document.getElementById('tool-game');
+
+    function setTool(tool) {
+      currentTool = tool;
+      penBtn.className = tool === 'pen' ? 'px-2.5 py-1 rounded-md text-xs font-medium bg-indigo-600 text-white' : 'px-2.5 py-1 rounded-md text-xs font-medium text-slate-300';
+      eraserBtn.className = tool === 'eraser' ? 'px-2.5 py-1 rounded-md text-xs font-medium bg-indigo-600 text-white' : 'px-2.5 py-1 rounded-md text-xs font-medium text-slate-300';
+      gameBtn.className = tool === 'game' ? 'px-2.5 py-1 rounded-md text-xs font-medium bg-indigo-600 text-white' : 'px-2.5 py-1 rounded-md text-xs font-medium text-slate-300';
+      if (tool === 'game') {
+        gameHud.classList.remove('hidden');
+        spawnTarget();
+      } else {
+        gameHud.classList.add('hidden');
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+      }
+    }
+
+    penBtn.addEventListener('click', () => setTool('pen'));
+    eraserBtn.addEventListener('click', () => setTool('eraser'));
+    gameBtn.addEventListener('click', () => setTool('game'));
+    document.getElementById('exit-game-btn').addEventListener('click', () => setTool('pen'));
+
+    document.querySelectorAll('.color-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        currentColor = btn.dataset.color;
+        if (currentTool === 'game') setTool('pen');
+        document.querySelectorAll('.color-btn').forEach(b => b.classList.remove('ring-2', 'ring-indigo-400'));
+        btn.classList.add('ring-2', 'ring-indigo-400');
+      });
+    });
+
+    document.getElementById('custom-color').addEventListener('input', (e) => {
+      currentColor = e.target.value;
+      if (currentTool === 'game') setTool('pen');
+    });
+
+    document.getElementById('brush-size').addEventListener('input', (e) => {
+      brushSize = Number(e.target.value);
+    });
+
+    document.getElementById('clear-board').addEventListener('click', () => {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      if (currentTool === 'game') {
+        gameScore = 0;
+        gameScoreEl.textContent = '0';
+        spawnTarget();
+      }
+      publish('clear', {});
+    });
+
+    document.getElementById('toggle-chat').addEventListener('click', () => {
+      document.getElementById('chat-panel').classList.toggle('hidden');
+      resizeCanvas();
+    });
+
+    function addChat(sender, color, text, isMine) {
+      const box = document.getElementById('chat-messages');
+      const row = document.createElement('div');
+      row.className = `flex flex-col ${isMine ? 'items-end' : 'items-start'}`;
+
+      const head = document.createElement('span');
+      head.className = 'text-[11px] font-bold mb-0.5';
+      head.style.color = color || '#38bdf8';
+      head.textContent = sender;
+
+      const bubble = document.createElement('div');
+      bubble.className = `max-w-[85%] px-3 py-2 rounded-2xl text-xs ${isMine ? 'bg-indigo-600 text-white' : 'bg-slate-800 text-slate-100'}`;
+      bubble.textContent = text;
+
+      row.appendChild(head);
+      row.appendChild(bubble);
+      box.appendChild(row);
+      box.scrollTop = box.scrollHeight;
+    }
+
+    document.getElementById('send-chat-btn').addEventListener('click', () => {
+      const input = document.getElementById('chat-input');
+      const text = input.value.trim();
+      if (!text) return;
+      input.value = '';
+      addChat(username, '#38bdf8', text, true);
+      publish('chat', { username, color: '#38bdf8', text });
+    });
+
+    function connectMqtt() {
+      try {
+        if (!window.mqtt || typeof mqtt.connect !== 'function') return;
+        const dot = document.getElementById('conn-status');
+        topicPrefix = `furkkyedits/room/${roomCode.toLowerCase()}`;
+        mqttClient = mqtt.connect('wss://broker.emqx.io:8084/mqtt');
+        mqttClient.on('connect', () => {
+          dot.className = 'w-2.5 h-2.5 rounded-full bg-emerald-400';
+          mqttClient.subscribe(`${topicPrefix}/#`);
+        });
+        mqttClient.on('message', (topic, message) => {
+          try {
+            const data = JSON.parse(message.toString());
+            if (topic.endsWith('/draw') && data.p1 && data.p2 && currentTool !== 'game') {
+              drawSegment(data.p1, data.p2, data.color, data.size, data.tool, false);
+            } else if (topic.endsWith('/clear') && currentTool !== 'game') {
+              ctx.clearRect(0, 0, canvas.width, canvas.height);
+            } else if (topic.endsWith('/chat') && data.username !== username) {
+              addChat(data.username, data.color, data.text, false);
+            }
+          } catch (_) {}
+        });
+      } catch (_) {}
+    }
+
+    joinBtn.addEventListener('click', () => {
+      const cleanName = nameInput.value.trim();
+      if (!cleanName) {
+        formError.classList.remove('hidden');
+        return;
+      }
+      formError.classList.add('hidden');
+
+      if (!subBox.checked) {
+        subWarning.classList.remove('hidden');
+        return;
+      }
+      subWarning.classList.add('hidden');
+
+      username = cleanName;
+      roomCode = (roomInput.value.trim() || 'FURKKY-ODA').toUpperCase();
+
+      try {
+        localStorage.setItem(NAME_KEY, username);
+        localStorage.setItem(SUB_KEY, 'true');
+      } catch (_) {}
+
+      document.getElementById('room-badge').textContent = roomCode;
+      document.getElementById('me-label').textContent = username;
+      lobbyModal.remove();
+      resizeCanvas();
+      connectMqtt();
+    });
+  </script>
+</body>
+</html>
